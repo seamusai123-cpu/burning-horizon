@@ -14,4 +14,4 @@ Plain HTML and JavaScript, no build step. After editing any file, run `python3 t
 
 ## Credits
 
-three.js (MIT), Saira, Saira Stencil One and B612 Mono (SIL Open Font License). Licences are beside the files in `lib` and `fonts`.
+three.js (MIT), jsQR (Apache 2.0), QR Code Generator for JavaScript by Kazuhiko Arase (MIT), Saira, Saira Stencil One and B612 Mono (SIL Open Font License). Licences are beside the files in `lib` and `fonts`.

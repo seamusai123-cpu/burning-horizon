@@ -102,7 +102,7 @@ p{margin:0;max-width:62ch}
 .port #menu{background:linear-gradient(rgb(16 10 8/.62),transparent 38%,transparent 58%,rgb(16 10 8/.72))}
 .port #menu nav{width:100%}
 #offline{font-size:14px;line-height:1.35;font-weight:500;text-shadow:0 1px 4px #000,0 0 8px #000}#offline.ok::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--hud);margin-right:8px}
-.short #menu .wrap{padding-block:16px;gap:8px}.short #menu nav{gap:8px}.short #menu p{margin-top:8px;font-size:16px}.short #menu .btn{min-height:44px;padding-block:6px}
+.short #menu .wrap{padding-block:16px;gap:8px}.short #menu nav{gap:8px}.short #menu h1{font-size:54px}.short #menu p{margin-top:8px;font-size:16px;max-width:none}.short #menu .btn{min-height:44px;padding-block:6px}
 #cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:14px}
 .card{padding:0;border:0;border-radius:6px;overflow:hidden;text-align:left;background:var(--smoke);display:flex;flex-direction:column}
 .card>svg{display:block;width:100%;height:92px}
@@ -125,6 +125,15 @@ input[type=range]{width:100%;height:44px;accent-color:var(--fire)}
 #pause .wrap,#load .wrap,#loading .wrap{justify-content:center;max-width:420px}
 #load,#loading{background:linear-gradient(#2a1c2c,#a24a22 62%,#3a1d0d 62.3%,#1c0f08)}
 #prog{height:6px;background:rgb(0 0 0/.4);border-radius:3px;overflow:hidden}#prog i{display:block;height:100%;width:4%;background:var(--fire);transition:width .15s}
+#duo .wrap{max-width:760px}#duo .dstep{display:flex;flex-direction:column;gap:16px;align-items:flex-start}#duo [hidden]{display:none!important}
+#dcode{display:flex;flex-wrap:wrap;gap:18px 26px;align-items:center;width:100%}#dcode>div:last-child{flex:1 1 250px;display:flex;flex-direction:column;gap:14px;align-items:flex-start}
+#dqr{width:min(100%,350px,calc(100*var(--vh) - 104px));flex:none;margin-inline:auto}#dqr svg{display:block;width:100%;border-radius:6px}
+#dcam{position:relative;width:min(100%,330px,calc(100*var(--vh) - 104px));aspect-ratio:1;border-radius:6px;overflow:hidden;background:#000}#dcam video{width:100%;height:100%;object-fit:cover}#dcam::after{content:"";position:absolute;inset:12%;border:3px solid var(--sand);border-radius:10px}
+#duo ol,#duo ul{margin:0;padding-left:22px}#duo li+li{margin-top:5px}.dnote:empty{display:none}.dnote{color:#ffb98c;font-weight:600}
+#dpaste{display:flex;flex-wrap:wrap;gap:8px;width:100%;align-items:end}#dpaste label{flex:1 1 200px;font-size:14px;color:var(--dim)}#dtext{display:block;width:100%;min-height:46px;margin-top:4px;padding:8px 12px;border-radius:4px;border:1.5px solid #6e573a;background:#1b130c;color:inherit;font:inherit;font-size:16px;user-select:text;-webkit-user-select:text}
+#dstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 20px;margin:0;width:100%}#dstats dt{color:var(--dim);font-size:14px}#dstats dd{margin:0;font-weight:700;font-size:24px;line-height:1.25;font-variant-numeric:tabular-nums}
+#dgrade{font-size:21px;font-weight:700}#dgrade.ok{color:var(--hud)}#dgrade.bad,#dlive.bad{color:#ffb98c}
+#duo.wave{animation:wave .7s}@keyframes wave{0%,50%{box-shadow:inset 0 0 0 900px rgb(255 125 46/.6)}25%,100%{box-shadow:inset 0 0 0 900px transparent}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -153,7 +162,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--fire)}
 
 <section class="screen" id="menu" hidden><div class="wrap">
   <div><h1>Burning<br>Horizon</h1><p>Desert Storm, 1991. You have an Apache, six weapons and a lot of armour in your way.</p></div>
-  <nav><button type="button" class="btn go" data-go="campaign" id="play1">Start campaign</button><div class="row"><button type="button" class="btn" data-go="how">How to fly</button><button type="button" class="btn" data-go="settings">Settings</button></div><div id="offline" role="status">Saving the game to this phone</div></nav>
+  <nav><button type="button" class="btn go" data-go="campaign" id="play1">Start campaign</button><button type="button" class="btn" data-go="duo">Two players (test)</button><div class="row"><button type="button" class="btn" data-go="how">How to fly</button><button type="button" class="btn" data-go="settings">Settings</button></div><div id="offline" role="status">Saving the game to this phone</div></nav>
 </div></section>
 
 <section class="screen sheet" id="campaign" hidden><div class="wrap">
@@ -175,6 +184,22 @@ input[type=range]{width:100%;height:44px;accent-color:var(--fire)}
   <p class="opt">With a keyboard: W A S D fly, mouse aims, Space fires, 1 to 6 pick weapons, Z zoom, T thermal, C flares, R and F height, P pause.</p>
 </div></section>
 
+<section class="screen sheet" id="duo" hidden><div class="wrap">
+  <button type="button" class="back" data-go="menu">Back to title</button>
+  <div class="dstep" data-s="pick"><h2>Two players</h2><p>This tests whether your two phones can connect directly. The two-player game itself is not built yet.</p>
+    <ol><li>Put both phones on the same Wi-Fi.</li><li>One of you taps Host and the other taps Join.</li><li>Scan the code on each other's screen. Use the game's camera view, not the Camera app.</li></ol>
+    <div class="row"><button type="button" class="btn go" id="dhost">Host</button><button type="button" class="btn go" id="djoin">Join</button></div>
+    <p class="opt">Your phone will ask to use the camera. It only reads the code on the other phone. Nothing is recorded, and no pictures leave your phone.</p></div>
+  <div class="dstep" data-s="busy" hidden><h2 id="dbusy" role="status"></h2></div>
+  <div class="dstep" data-s="code" hidden><div id="dcode"><div id="dqr"></div><div><h3 id="dcodeh"></h3><p id="dcodet"></p><p class="dnote" role="status"></p><button type="button" class="btn go" id="dnext">Scan their code</button><button type="button" class="btn" id="dsend">Send code as text instead</button></div></div></div>
+  <div class="dstep" data-s="scan" hidden><h2 id="dscanh"></h2><p id="dscant"></p><div id="dcam"><video id="dvid" playsinline muted autoplay></video></div><p class="dnote" role="status"></p><button type="button" class="btn" id="dshow">Show my code again</button>
+    <form id="dpaste"><label>Or paste a code they sent you<input id="dtext" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label><button type="submit" class="btn">Use code</button></form></div>
+  <div class="dstep" data-s="link" hidden><h2>Connected</h2><p><span id="dyou"></span> <span id="dlive"></span></p><div id="dgrade" role="status"></div>
+    <dl id="dstats"><div><dt>Average delay</dt><dd id="davg"></dd></div><div><dt>Slow moments</dt><dd id="dp95"></dd></div><div><dt id="dlossl">Test</dt><dd id="dloss"></dd></div></dl>
+    <div class="row"><button type="button" class="btn go" id="dping">Signal the other phone</button><button type="button" class="btn" id="dagain" hidden>Test again</button><button type="button" class="btn" id="dend">Disconnect</button></div><p id="dwave" role="status"></p></div>
+  <div class="dstep" data-s="fail" hidden><h2>Not connected</h2><p id="dwhy" role="status"></p><ul><li>Check that both phones are on the same Wi-Fi, not mobile data.</li><li>Turn off any VPN on both phones.</li><li>Guest, hotel and school Wi-Fi often blocks this. Try home Wi-Fi, or have one phone share its hotspot.</li><li>Keep the game open on both phones the whole time.</li></ul><button type="button" class="btn go" id="dretry">Try again</button></div>
+</div></section>
+
 <section class="screen sheet" id="settings" hidden><div class="wrap">
   <button type="button" class="back" data-go="menu">Back to title</button><h2>Settings</h2>
   <div class="set"><div><h3>Difficulty</h3><div class="seg" id="sdiff"></div></div><div><h3>Aim assist</h3><div class="seg" id="sassist"></div></div><div><h3><label for="ssens">Aim speed</label></h3><input type="range" id="ssens" min=".4" max="2.2" step=".1"></div><div><h3><label for="svol">Volume</label></h3><input type="range" id="svol" min="0" max="1" step=".05"></div><div><h3>Button size</h3><div class="seg" id="ssize"></div></div><div><h3>Fire button side</h3><div class="seg" id="sleft"></div></div><div><h3>Invert up and down aim</h3><div class="seg" id="sinv"></div></div><div><h3>Music</h3><div class="seg" id="smus"></div></div><div><h3>Vibration, where supported</h3><div class="seg" id="sbuzz"></div></div></div>
@@ -192,7 +217,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--fire)}
 /* Loads three.js, then the game files in order, and shows real progress. */
 {
   const lib = ['lib/three.min.js'];
-  const files = ['util', 'gfx', 'world', 'models', 'fx', 'audio', 'units', 'weapons', 'missions', 'hud', 'player', 'ui', 'main'].map(n => `js/${n}.js`);
+  const files = ['util', 'gfx', 'world', 'models', 'fx', 'audio', 'units', 'weapons', 'missions', 'hud', 'player', 'net', 'duo', 'ui', 'main'].map(n => `js/${n}.js`);
   const msg = document.getElementById('loadmsg'), bar = document.querySelector('#prog i');
   const get = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.append(s); });
   const step = n => { bar.style.width = 4 + n / (files.length + 2) * 96 + '%'; };

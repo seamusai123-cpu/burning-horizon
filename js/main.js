@@ -125,6 +125,6 @@ const Main = {
     const r = Gfx.r, c = Gfx.cam, e = c.matrixWorld.elements, s = UNI.uSunDir.value; UNI.uSunScr.value.set(s.x * e[0] + s.y * e[1] + s.z * e[2], s.x * e[4] + s.y * e[5] + s.z * e[6]); r.clear(); r.render(Gfx.scene, c); if (Game.showHud) { Cockpit.render(r); this.drawPip(dt, r); } HUD.draw(dt);
   },
   loop(t) {
-    requestAnimationFrame(q => this.loop(q)); const ms = this.last ? t - this.last : 16; this.last = t; if (UI.now === 'pause' || UI.now === 'loading' || document.hidden) return; const dt = clamp(ms / 1000, .001, .05); if (ms < 200) this.pace(ms); this.step(dt); this.render(dt);
+    requestAnimationFrame(q => this.loop(q)); const ms = this.last ? t - this.last : 16; this.last = t; if (UI.now === 'pause' || UI.now === 'loading' || UI.now === 'duo' || document.hidden) return; const dt = clamp(ms / 1000, .001, .05); if (ms < 200) this.pace(ms); this.step(dt); this.render(dt);
   }
 };
