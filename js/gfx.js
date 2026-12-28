@@ -114,7 +114,7 @@ const Gfx = {
     this.scene = new THREE.Scene();
     this.cam = new THREE.PerspectiveCamera(58, 1, 1.2, 9000);
     this.cam.rotation.order = 'YXZ';
-    this.quality = Math.min(window.devicePixelRatio || 1, 2);
+    this.quality = View.dpr;
     UNI.uNoise.value = this.noiseTex(); UNI.uAtlas.value = this.atlasTex();
     this.scene.add(this.sky = this.makeSky());
   },

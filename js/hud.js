@@ -3,7 +3,7 @@
 const HUD = {
   G: '#9dff86', R: '#ff6a4d', A: '#ffc25c', B: '#7cc7ff', notes: [], hitT: 0, killT: 0, arcs: [], pops: [], v: null,
   init() { this.c = $('hud'); this.x = this.c.getContext('2d'); this.v = new V3(); },
-  resize(w, h) { this.W = w; this.H = h; const d = Math.min(2, window.devicePixelRatio || 1); this.c.width = w * d; this.c.height = h * d; this.d = d; this.port = h > w; this.cx = w / 2; this.cy = h / 2 - Main.offY; },
+  resize(w, h) { this.W = w; this.H = h; const d = View.dpr; this.c.width = w * d; this.c.height = h * d; this.d = d; this.port = h > w; this.cx = w / 2; this.cy = h / 2 - Main.offY; },
   reset() { this.notes = []; this.arcs = []; this.pops = []; this.hitT = this.killT = 0; },
   hit(kill) { this.hitT = .16; if (kill) this.killT = .4; },
   note(t, d = 2) { this.notes = [{ t, d }]; },
@@ -21,7 +21,7 @@ const HUD = {
     /* contacts */
     const F = Weapons.lock || Weapons.tgt, list = F ? [F, ...Units.all.filter(u => u !== F)] : Units.all, lim = 1700, spots = []; const free = (X, Y, w) => { for (const s of spots) if (Math.abs(s[0] - X) < s[2] + w && Math.abs(s[1] - Y) < 15) return false; spots.push([X, Y, w]); return true; };
     for (const u of list) {
-      if (!u.alive || u.d.wing) continue; const c = Units.centre(u), dist = u.pd; if (u.side ? (dist > 1300 || u.hp > 9000) : (dist > lim && !u.obj)) continue; const q = this.proj(c); if (!q.on) continue;
+      if (!u.alive || u.d.wing) continue; const c = Units.centre(u), dist = u.pd; if (u.side ? (dist > 1300 || u.hp > 9000) : (dist > lim && !u.obj)) continue; const q = this.proj(c); if (!q.on || (this.port && q.y > H - 262)) continue;
       const main = Game.isTarget(u), foc = u === Weapons.tgt || u === Weapons.lock; if (!u.side && !main && !u.los && !foc) continue;
       const s = clamp(u.d.r * 1.25 / dist * H * .9 * Gfx.cam.projectionMatrix.elements[5] * .5, u.d.foot ? 3 : 8, 90);
       if (u.side) { this.line(B, 1.3, k => { k.moveTo(q.x - 5, q.y - s - 9); k.lineTo(q.x, q.y - s - 4); k.lineTo(q.x + 5, q.y - s - 9); }); continue; }

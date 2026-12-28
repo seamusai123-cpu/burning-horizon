@@ -94,10 +94,10 @@ const Main = {
   fov: 58, offY: 0, padH: 0, lowFx: false, last: 0, pip: null, ft: 16, fn: 0,
   init() {
     Gfx.init($('gl')); World.init(); FX.init(); Cockpit.init(); HUD.init(); UI.init(); Input.init(); Weapons.reset();
-    this.hero = ModelBank.make('apache', 1.4); Gfx.scene.add(this.hero.group); this.resize(); addEventListener('resize', () => this.resize()); if (window.visualViewport) visualViewport.addEventListener('resize', () => this.resize()); this.menuScene(); UI.go('menu'); requestAnimationFrame(t => this.loop(t));
+    this.hero = ModelBank.make('apache', 1.4); Gfx.scene.add(this.hero.group); this.resize(); addEventListener('resize', () => this.resize()); addEventListener('orientationchange', () => setTimeout(() => this.resize(), 350)); if (window.visualViewport) visualViewport.addEventListener('resize', () => this.resize()); this.menuScene(); UI.go('menu'); requestAnimationFrame(t => this.loop(t));
   },
   resize() {
-    const w = $('game').clientWidth || innerWidth, h = $('game').clientHeight || innerHeight; if (!w || !h) return; const port = h > w; document.body.classList.toggle('port', port); this.fov = port ? clamp(58 + (h / w - 1) * 10, 58, 69) : 52; this.offY = port ? h * .11 : h * .045; this.padH = port ? 236 : 0; this.w = w; this.h = h; Gfx.r.setPixelRatio(Gfx.quality); Gfx.r.setSize(w, h, false); const c = Gfx.cam; c.aspect = w / h; c.fov = this.fov; c.setViewOffset(w, h, 0, this.offY, w, h); c.updateProjectionMatrix(); HUD.resize(w, h); Cockpit.resize(w, h);
+    View.fit(); const w = Math.round(View.w), h = Math.round(View.h); if (!w || !h) return; const port = h > w; document.body.classList.toggle('port', port); this.fov = port ? clamp(58 + (h / w - 1) * 10, 58, 69) : 52; this.offY = port ? h * .11 : h * .045; this.padH = port ? 236 : 0; this.w = w; this.h = h; Gfx.r.setPixelRatio(Gfx.quality); Gfx.r.setSize(w, h, false); const c = Gfx.cam; c.aspect = w / h; c.fov = this.fov; c.setViewOffset(w, h, 0, this.offY, w, h); c.updateProjectionMatrix(); HUD.resize(w, h); Cockpit.resize(w, h);
   },
   hideActors() { this.hero.group.visible = false; },
   menuScene() { Units.clear(); FX.reset(); Weapons.reset(); this.pip = null; UNI.uThermal.value = 0; document.body.classList.remove('flir'); Player.p.set(0, 60, 300); Player.v.set(0, 0, 0); Player.yaw = Math.PI; World.build(MENU_MAP); Game.farp = null; for (const w of MENU_MAP.oil) World.well(w[0], w[1], 1.05); for (const w of World.wells) FX.plume(w.x, w.y, w.z, { n: 34, h: 360 * w.size, s: 64 * w.size, w: 24, per: 26, fire: 14, fh: 34, fs: 11, fper: 1.3, old: true }); for (let i = 0; i < 6; i++) World.pump(-120 + i * 60, -330 - (i % 3) * 60, i); World.finish(); this.hero.group.visible = true; this.mt = 0; },
@@ -113,7 +113,7 @@ const Main = {
   },
   pace(ms) {
     /* Drop resolution, then effects, if the phone cannot keep up; recover when it can. */
-    this.ft += (ms - this.ft) * .04; if (++this.fn < 90) return; this.fn = 0; const max = Math.min(window.devicePixelRatio || 1, 2), q = Gfx.quality; let n = q; if (this.ft > 23) { n = Math.max(.7, q * .84); if (this.ft > 29 || n <= 1) this.lowFx = true; } else if (this.ft < 14.5 && q < max && (this.ups = (this.ups || 0) + 1) < 4) n = Math.min(max, q * 1.12); if (Math.abs(n - q) > .02) { Gfx.quality = n; Gfx.r.setPixelRatio(n); Gfx.r.setSize(this.w, this.h, false); }
+    this.ft += (ms - this.ft) * .04; if (++this.fn < 90) return; this.fn = 0; const max = View.dpr, q = Gfx.quality; let n = q; if (this.ft > 23) { n = Math.max(.7, q * .84); if (this.ft > 29 || n <= 1) this.lowFx = true; } else if (this.ft < 14.5 && q < max && (this.ups = (this.ups || 0) + 1) < 4) n = Math.min(max, q * 1.12); if (Math.abs(n - q) > .02) { Gfx.quality = n; Gfx.r.setPixelRatio(n); Gfx.r.setSize(this.w, this.h, false); }
   },
   step(dt) {
     UNI.uTime.value += dt; const I = Input.poll(dt);
