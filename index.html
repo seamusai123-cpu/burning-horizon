@@ -133,6 +133,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--fire)}
 #dpaste{display:flex;flex-wrap:wrap;gap:8px;width:100%;align-items:end}#dpaste label{flex:1 1 200px;font-size:14px;color:var(--dim)}#dtext{display:block;width:100%;min-height:46px;margin-top:4px;padding:8px 12px;border-radius:4px;border:1.5px solid #6e573a;background:#1b130c;color:inherit;font:inherit;font-size:16px;user-select:text;-webkit-user-select:text}
 #dstats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 20px;margin:0;width:100%}#dstats dt{color:var(--dim);font-size:14px}#dstats dd{margin:0;font-weight:700;font-size:24px;line-height:1.25;font-variant-numeric:tabular-nums}
 #dgrade{font-size:21px;font-weight:700}#dgrade.ok{color:var(--hud)}#dgrade.bad,#dlive.bad{color:#ffb98c}
+#dsetup{display:flex;flex-direction:column;gap:16px;align-items:flex-start}#dwait{font-weight:700;color:var(--sand)}#dbest:empty{display:none}
 #duo.wave{animation:wave .7s}@keyframes wave{0%,50%{box-shadow:inset 0 0 0 900px rgb(255 125 46/.6)}25%,100%{box-shadow:inset 0 0 0 900px transparent}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -162,7 +163,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--fire)}
 
 <section class="screen" id="menu" hidden><div class="wrap">
   <div><h1>Burning<br>Horizon</h1><p>Desert Storm, 1991. You have an Apache, six weapons and a lot of armour in your way.</p></div>
-  <nav><button type="button" class="btn go" data-go="campaign" id="play1">Start campaign</button><button type="button" class="btn" data-go="duo">Two players (test)</button><div class="row"><button type="button" class="btn" data-go="how">How to fly</button><button type="button" class="btn" data-go="settings">Settings</button></div><div id="offline" role="status">Saving the game to this phone</div></nav>
+  <nav><button type="button" class="btn go" data-go="campaign" id="play1">Start campaign</button><button type="button" class="btn" data-go="duo">Two players</button><div class="row"><button type="button" class="btn" data-go="how">How to fly</button><button type="button" class="btn" data-go="settings">Settings</button></div><div id="offline" role="status">Saving the game to this phone</div></nav>
 </div></section>
 
 <section class="screen sheet" id="campaign" hidden><div class="wrap">
@@ -186,7 +187,7 @@ input[type=range]{width:100%;height:44px;accent-color:var(--fire)}
 
 <section class="screen sheet" id="duo" hidden><div class="wrap">
   <button type="button" class="back" data-go="menu">Back to title</button>
-  <div class="dstep" data-s="pick"><h2>Two players</h2><p>This tests whether your two phones can connect directly. The two-player game itself is not built yet.</p>
+  <div class="dstep" data-s="pick"><h2>Two players</h2><p>Fly the same Free hunt together, one Apache each, phone to phone over Wi-Fi.</p>
     <ol><li>Put both phones on the same Wi-Fi.</li><li>One of you taps Host and the other taps Join.</li><li>Scan the code on each other's screen. Use the game's camera view, not the Camera app.</li></ol>
     <div class="row"><button type="button" class="btn go" id="dhost">Host</button><button type="button" class="btn go" id="djoin">Join</button></div>
     <p class="opt">Your phone will ask to use the camera. It only reads the code on the other phone. Nothing is recorded, and no pictures leave your phone.</p></div>
@@ -194,9 +195,13 @@ input[type=range]{width:100%;height:44px;accent-color:var(--fire)}
   <div class="dstep" data-s="code" hidden><div id="dcode"><div id="dqr"></div><div><h3 id="dcodeh"></h3><p id="dcodet"></p><p class="dnote" role="status"></p><button type="button" class="btn go" id="dnext">Scan their code</button><button type="button" class="btn" id="dsend">Send code as text instead</button></div></div></div>
   <div class="dstep" data-s="scan" hidden><h2 id="dscanh"></h2><p id="dscant"></p><div id="dcam"><video id="dvid" playsinline muted autoplay></video></div><p class="dnote" role="status"></p><button type="button" class="btn" id="dshow">Show my code again</button>
     <form id="dpaste"><label>Or paste a code they sent you<input id="dtext" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label><button type="submit" class="btn">Use code</button></form></div>
-  <div class="dstep" data-s="link" hidden><h2>Connected</h2><p><span id="dyou"></span> <span id="dlive"></span></p><div id="dgrade" role="status"></div>
+  <div class="dstep" data-s="link" hidden><h2>Connected</h2><div><p id="dyou"></p><p class="opt" id="dbest"></p></div>
+    <div id="dsetup"><div><h3>Conditions</h3><div class="seg" id="denv"></div></div><div><h3>Difficulty</h3><div class="seg" id="ddiff"></div></div><button type="button" class="btn go" id="dgo">Start the hunt</button></div>
+    <p id="dwait" role="status">Waiting for the host to start</p>
+    <p>If one of you goes down, they are back in 15 seconds, or sooner if the wave is cleared. If you are both down at once, the hunt is over.</p>
+    <h3 style="margin:8px 0 -10px">Connection</h3><div><div id="dgrade" role="status"></div><p id="dlive"></p></div>
     <dl id="dstats"><div><dt>Average delay</dt><dd id="davg"></dd></div><div><dt>Slow moments</dt><dd id="dp95"></dd></div><div><dt id="dlossl">Test</dt><dd id="dloss"></dd></div></dl>
-    <div class="row"><button type="button" class="btn go" id="dping">Signal the other phone</button><button type="button" class="btn" id="dagain" hidden>Test again</button><button type="button" class="btn" id="dend">Disconnect</button></div><p id="dwave" role="status"></p></div>
+    <div class="row"><button type="button" class="btn" id="dping">Signal the other phone</button><button type="button" class="btn" id="dagain" hidden>Test again</button><button type="button" class="btn" id="dend">Disconnect</button></div><p id="dwave" role="status"></p></div>
   <div class="dstep" data-s="fail" hidden><h2>Not connected</h2><p id="dwhy" role="status"></p><ul><li>Check that both phones are on the same Wi-Fi, not mobile data.</li><li>Turn off any VPN on both phones.</li><li>Guest, hotel and school Wi-Fi often blocks this. Try home Wi-Fi, or have one phone share its hotspot.</li><li>Keep the game open on both phones the whole time.</li></ul><button type="button" class="btn go" id="dretry">Try again</button></div>
 </div></section>
 
@@ -210,14 +215,14 @@ input[type=range]{width:100%;height:44px;accent-color:var(--fire)}
 <section class="screen sheet" id="end" hidden><div class="wrap">
   <div class="top"><div><h2 id="etitle"></h2><p id="ewhy" style="margin-top:10px"></p></div><div id="estars"></div></div>
   <div id="escore"></div><dl id="erows"></dl><div><h3>Confirmed kills</h3><ul id="ekills"></ul></div>
-  <div class="row"><button type="button" class="btn go" id="next">Next mission</button><button type="button" class="btn" id="again">Fly it again</button><button type="button" class="btn" id="home">Missions</button></div>
+  <div class="row"><button type="button" class="btn go" id="next">Next mission</button><button type="button" class="btn" id="again">Fly it again</button><button type="button" class="btn" id="home">Missions</button></div><p id="ewait" role="status"></p>
 </div></section>
 
 <script>
 /* Loads three.js, then the game files in order, and shows real progress. */
 {
   const lib = ['lib/three.min.js'];
-  const files = ['util', 'gfx', 'world', 'models', 'fx', 'audio', 'units', 'weapons', 'missions', 'hud', 'player', 'net', 'duo', 'ui', 'main'].map(n => `js/${n}.js`);
+  const files = ['util', 'gfx', 'world', 'models', 'fx', 'audio', 'units', 'weapons', 'missions', 'hud', 'player', 'net', 'coop', 'duo', 'ui', 'main'].map(n => `js/${n}.js`);
   const msg = document.getElementById('loadmsg'), bar = document.querySelector('#prog i');
   const get = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = no; document.head.append(s); });
   const step = n => { bar.style.width = 4 + n / (files.length + 2) * 96 + '%'; };

@@ -2,7 +2,7 @@
 /* Two phones talking directly over the same Wi-Fi (WebRTC data channels, no server of any kind).
    Each side's connection details are packed into a short code that the other phone scans as a QR. */
 const Net = {
-  VER: 1, pc: null, fast: null, sure: null, role: '', nonce: 0, up: false, onup: null, ondown: null, onmsg: null,
+  VER: 2, pc: null, fast: null, sure: null, role: '', nonce: 0, up: false, onup: null, ondown: null, onmsg: null,
 
   /* ---- codes ---- */
   sum(b) { let h = 0x811c; for (const v of b) h = Math.imul(h ^ v, 0x0193) + (h >>> 7) & 0xffff; return h; },

@@ -1,5 +1,5 @@
 'use strict';
-/* Two-player lobby: Host and Join screens, QR scanning, and a live test of the link between the phones. */
+/* Two-player lobby: Host and Join screens, QR scanning, a live check of the link, and the start of a hunt. */
 const Duo = {
   stream: null, scan: null, tok: 0, lock: null, step: 'pick', code: '',
   init() {
@@ -8,8 +8,9 @@ const Duo = {
     $('dsend').addEventListener('click', () => this.share()); $('dpaste').addEventListener('submit', e => { e.preventDefault(); const v = $('dtext').value; if (v.trim()) this.got(v); });
     $('dretry').addEventListener('click', () => this.reset()); $('dagain').addEventListener('click', () => this.test()); $('dping').addEventListener('click', () => { Snd.init(); Net.send(false, 'wave'); $('dwave').textContent = 'Signal sent. Did the other phone flash?'; });
     $('dend').addEventListener('click', () => { Net.close(); this.reset(); });
-    Net.onup = () => this.linked(); Net.ondown = was => { if (UI.now === 'duo') this.fail(was ? 'The connection was lost. This happens if a phone locks, leaves the game or drops off the Wi-Fi.' : 'The phones could not reach each other.'); }; Net.onmsg = (fast, d) => this.msg(fast, d);
-    document.addEventListener('visibilitychange', () => { if (document.hidden || UI.now !== 'duo') return; this.awake(); if (this.step === 'scan' && !this.live()) this.look(this.role); });
+    $('dgo').addEventListener('click', () => { Snd.init(); Snd.ui(1); UI.fullscreen(); Coop.start(); });
+    Net.onup = () => { Coop.watch(); this.linked(); }; Net.ondown = was => { if (was) Coop.lost('The connection was lost. This happens if a phone locks, leaves the game or drops off the Wi-Fi.'); else if (UI.now === 'duo') this.fail('The phones could not reach each other.'); }; Net.onmsg = (fast, d) => this.msg(fast, d);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) return; this.awake(); if (UI.now !== 'duo') return; if (this.step === 'scan' && !this.live()) this.look(this.role); });
   },
   /* ---- screens ---- */
   show(s) { this.step = s; document.querySelectorAll('#duo .dstep').forEach(e => { e.hidden = e.dataset.s !== s; }); if (s !== 'scan') this.stopScan(); $('duo').scrollTop = 0; },
@@ -17,7 +18,7 @@ const Duo = {
   reset() { this.tok++; this.stop(); Net.close(); this.note(); $('dtext').value = ''; this.show('pick'); },
   leave() { this.tok++; this.stop(); Net.close(); if (this.lock) { this.lock.release().catch(() => {}); this.lock = null; } },
   fail(t) { this.tok++; this.stop(); Net.close(); $('dwhy').textContent = t; this.show('fail'); },
-  async awake() { try { if (navigator.wakeLock && UI.now === 'duo') this.lock = await navigator.wakeLock.request('screen'); } catch (e) { /* screen may dim */ } },
+  async awake() { try { if (navigator.wakeLock && (UI.now === 'duo' || Net.up)) this.lock = await navigator.wakeLock.request('screen'); } catch (e) { /* screen may dim */ } },
   async libs() { const get = u => new Promise((ok, no) => { const s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = () => no(new Error('Part of the game did not load. Open it once while online and try again.')); document.head.append(s); }); if (!window.qrcode) await get('lib/qrcode.js'); if (!window.jsQR) await get('lib/jsqr.js'); },
   /* ---- camera ---- */
   live() { const t = this.stream && this.stream.getVideoTracks()[0]; return !!t && t.readyState === 'live'; },
@@ -55,19 +56,22 @@ const Duo = {
   },
   async share() { try { if (navigator.share) { await navigator.share({ text: this.code }); return; } } catch (e) { if (e.name === 'AbortError') return; } try { await navigator.clipboard.writeText(this.code); this.note('Code copied. Paste it into a message to the other player.'); } catch (e) { this.note('This phone would not share the code. Use the camera instead.'); } },
 
-  /* ---- link test: 20 seconds of game-sized messages both ways ---- */
-  RATE: 30, SIZE: 480, SECS: 20,
-  linked() { this.stop(); this.tok++; Snd.ui(1); UI.buzz(60); $('dyou').textContent = Net.role === 'host' ? 'You are the host.' : 'You joined the host.'; $('dwave').textContent = ''; this.show('link'); this.test(); },
+  /* ---- link test: 8 seconds of game-sized messages both ways ---- */
+  RATE: 30, SIZE: 480, SECS: 8,
+  linked() { this.stop(); this.tok++; Snd.ui(1); UI.buzz(60); this.lobby(); },
+  /* The connected screen, also shown between hunts. */
+  lobby() { const host = Net.role === 'host', b = Store.get('huntduo', null); $('dyou').textContent = host ? 'You are Talon 2-1, the host.' : 'You are Talon 2-2. The host picks the conditions and starts the hunt.'; $('dsetup').hidden = !host; $('dwait').hidden = host; $('dbest').textContent = b ? `Best together: wave ${b.wave}, ${b.score.toLocaleString('en-US')} points` : ''; $('dwave').textContent = ''; this.show('link'); this.test(); },
   test() {
-    const k = ++this.tok; this.sent = 0; this.rtt = []; this.seen = performance.now(); this.done = false; $('dagain').hidden = true; $('dgrade').textContent = 'Testing the connection'; $('dgrade').className = ''; const t0 = performance.now(), buf = new ArrayBuffer(this.SIZE), dv = new DataView(buf); this.run = (this.run || 0) + 1 & 255; let acc = 0, prev = t0;
+    const k = ++this.tok; this.sent = 0; this.rtt = []; this.seen = performance.now(); this.done = false; $('dagain').hidden = true; $('dgrade').textContent = 'Checking the connection'; $('dgrade').className = ''; const t0 = performance.now(), buf = new ArrayBuffer(this.SIZE), dv = new DataView(buf); this.run = (this.run || 0) + 1 & 255; let acc = 0, prev = t0;
     const tick = () => {
       if (k !== this.tok || !Net.up) return; const now = performance.now(), busy = now - t0 < this.SECS * 1000, gap = now - prev; prev = now; if (gap > 1500) this.seen = now;
       acc = Math.min(3, acc + gap / 1000 * (busy ? this.RATE : 2)); while (acc >= 1) { acc--; dv.setUint8(0, 1); dv.setUint8(1, this.run); dv.setUint8(2, busy ? 1 : 0); dv.setFloat64(8, performance.now()); if (Net.send(true, buf) && busy) this.sent++; }
-      if (!busy && !this.done && now - t0 > this.SECS * 1000 + 1200) this.finish(); if (now - this.seen > 12000) { Net.close(); this.fail('The connection was lost. This happens if a phone locks, leaves the game or drops off the Wi-Fi.'); return; }
+      if (!busy && !this.done && now - t0 > this.SECS * 1000 + 1200) this.finish(); if (now - this.seen > 12000) { Net.close(); this.fail('The connection was lost.'); return; }
       if (now - (this.drawn || 0) > 250) { this.drawn = now; this.stats(now, t0); } setTimeout(tick, 16);
     }; tick();
   },
   msg(fast, d) {
+    if (Coop.msg(fast, d)) return;
     if (d === 'wave') { $('dwave').textContent = 'The other player signalled you.'; const s = $('duo'); s.classList.remove('wave'); void s.offsetWidth; s.classList.add('wave'); Snd.play('tick', .9, .7); UI.buzz(120); return; }
     if (!fast || !d.byteLength || d.byteLength !== this.SIZE) return; const v = new DataView(d), k = v.getUint8(0); this.seen = performance.now();
     if (k === 1) { v.setUint8(0, 2); Net.send(true, d); } else if (k === 2 && v.getUint8(1) === this.run) { const ms = performance.now() - v.getFloat64(8); this.now = ms; if (v.getUint8(2)) this.rtt.push(ms); }

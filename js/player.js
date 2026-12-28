@@ -5,8 +5,8 @@ const Player = {
   reset(x, z, yaw) { this.p.set(x, World.h(x, z) + 34, z); this.v.set(0, 0, 0); this.yaw = this.byaw = yaw; this.pitch = -.06; this.roll = this.tilt = 0; this.alt = 34; this.hp = 100; this.alive = true; this.safe = false; this.zoom = false; this.zf = 1; this.heat = 0; this.inbound = 1e9; this.lockWarn = this.radarT = this.bounds = 0; this.stats = { shots: 0, hits: 0 }; this.dieT = 0; this.crit = false; this.spin = 0; },
   damage(d, from) {
     if (!this.alive || !Game.live || Game.god) return; d *= Game.diff.dmg; this.hp -= d; Game.taken += d; FX.kick(.1 + d * .035); HUD.hurt(from); UI.flash(Math.min(1, .2 + d * .05)); Snd.play('hit', Math.min(1, .35 + d * .05), rand(.7, 1.1)); UI.buzz(Math.min(90, 15 + d * 4)); UI.cracks(this.hp);
-    if (this.hp < 30 && !this.crit) { this.crit = true; Game.radio('Talon 2-2', pick(['You are trailing smoke, lead. Get back to the FARP.', 'Lead, you are hit bad. Break off and rearm.'])); Game.needFarp = true; }
-    if (this.hp <= 0) { this.hp = 0; this.alive = false; this.dieT = 0; this.zoom = false; Snd.quiet(); Snd.play('boom1', 1.2); Game.lose('Your aircraft went down.', 3.4); }
+    if (this.hp < 30 && this.hp > 0 && !this.crit) { this.crit = true; Game.radio('Talon 2-2', pick(['You are trailing smoke, lead. Get back to the FARP.', 'Lead, you are hit bad. Break off and rearm.'])); Game.needFarp = true; }
+    if (this.hp <= 0) { this.hp = 0; this.alive = false; this.dieT = 0; this.zoom = false; Snd.quiet(); Snd.play('boom1', 1.2); if (Coop.on) Coop.down(); else Game.lose('Your aircraft went down.', 3.4); }
   },
   update(dt, I) {
     const P = this; this.heat = Math.max(0, this.heat - dt * .09); this.lockWarn = Math.max(0, this.lockWarn - dt); this.radarT -= dt; this.muzzle = Math.max(0, this.muzzle - dt * 12);

@@ -12,17 +12,17 @@ const COACH = [
 
 const Game = {
   m: null, playing: false, live: false, showHud: false, diffName: Store.get('diff', 'pilot'), assist: Store.get('assist', 1), tags: {}, timers: [], say: [], score: 0, god: false,
-  get diff() { return DIFF[this.diffName] || DIFF.pilot; },
+  get diff() { return DIFF[Coop.run ? Coop.diff : this.diffName] || DIFF.pilot; },
   after(s, f) { this.timers.push({ t: s, f }); },
-  radio(who, msg, delay = 0) { this.after(delay, () => this.say.push([who, msg])); },
+  radio(who, msg, delay = 0) { if (Coop.on && who === 'Talon 2-2') who = 'Sandman'; this.after(delay, () => this.say.push([who, msg])); },
 
   start(m) {
-    this.m = m; this.playing = false; UI.go('loading'); $('lname').textContent = m.name;
+    Coop.run = false; this.m = m; this.playing = false; UI.go('loading'); $('lname').textContent = m.name;
     setTimeout(() => { this.build(m); UI.go('play'); Input.clear(); this.playing = this.live = this.showHud = true; Main.last = 0; }, 60);
   },
   build(m) {
     Main.pip = null; this.waveGap = this.stepping = false; Units.clear(); FX.reset(); Weapons.reset(); HUD.reset(); this.timers = []; this.say = []; this.sayT = 0; UI.hush(); UI.coach('');
-    if (m.endless) { m.env = !m.pick || m.pick === 'any' ? pick(['day', 'dusk', 'dawn', 'night', 'storm', 'oil']) : m.pick; m.seed = randi(1, 9999); if (m.env === 'oil') { m.oil = Array.from({ length: 7 }, () => { const a = rand(TAU), r = rand(500, 1500); return [Math.sin(a) * r, Math.cos(a) * r]; }); } else m.oil = null; }
+    if (m.endless && !Coop.on) m.roll();
     World.build(m); this.dress(m); Main.hideActors();
     Player.reset(m.start[0], m.start[1], m.start[2]); UNI.uThermal.value = 0; this.score = 0; this.kills = {}; this.tags = {}; this.launched = this.breach = this.colLost = this.lineLost = 0; this.taken = 0; this.time = 0; this.ended = false; this.needFarp = false; this.rearming = false; this.chain = 0; this.chainT = 0; this.turned = 0; this.climbed = 0; this.ff = 0; this.coachI = m.id === 'm1' && !Store.get('coached', false) ? 0 : -1; this.coachT = 2.5; this.from = Player.p.clone(); this.si = -1; this.bonus = m.steps[0].bonus || null; this.nextStep(); World.finish(); UI.weapons(); UI.ammo(); UI.cracks(100); UI.modes(); UI.fl = 0;
   },
@@ -44,11 +44,12 @@ const Game = {
     UI.objectives(); this.check();
   },
   check() {
-    if (this.ended) return; const s = this.step; if (this.bonus && !this.bonus.got && (this.tags[this.bonus.tag] || 0) >= this.bonus.n) { this.bonus.got = true; this.score += 1000; HUD.note('Bonus objective complete, +1000', 2.5); }
+    if (this.ended || Coop.guest) return; const s = this.step; if (this.bonus && !this.bonus.got && (this.tags[this.bonus.tag] || 0) >= this.bonus.n) { this.bonus.got = true; this.score += 1000; HUD.note('Bonus objective complete, +1000', 2.5); }
     if (!s.obj.every(o => (this.tags[o.tag] || 0) >= o.n)) return;
-    if (this.m.endless) { if (this.waveGap) return; this.waveGap = true; this.score += 500 * HUNT.wave; HUD.note(`Wave ${HUNT.wave} cleared, +${500 * HUNT.wave}`, 3); this.after(5, () => { this.waveGap = false; HUNT.next(); }); return; }
+    if (this.m.endless) { if (this.waveGap) return; this.waveGap = true; if (Coop.on) Coop.send(['clear', HUNT.wave]); this.waveClear(HUNT.wave); this.after(5, () => { this.waveGap = false; HUNT.next(); }); return; }
     if (this.m.steps[this.si + 1]) { this.score += 500; this.stepping || (this.stepping = true, this.after(2.5, () => { this.stepping = false; this.nextStep(); })); } else this.winGame();
   },
+  waveClear(w) { this.score += 500 * w; HUD.note(`Wave ${w} cleared, +${500 * w}`, 3); if (Coop.on && !Player.alive && !Coop.over && Mate.alive) Coop.revive(); },
   friendlyFire() { if (this.ff > 0) return; this.ff = 3; this.score = Math.max(0, this.score - 250); this.radio('Talon Six', 'Check fire! Those are friendlies!'); HUD.note('Friendly fire, -250', 2); },
   missileCall(o) { if (this.mc > 0) return; this.mc = 6; const a = wrapPi(Math.atan2(o.x - Player.p.x, o.z - Player.p.z) - Player.yaw), h = ((12 - Math.round(a / TAU * 12)) % 12 + 12) % 12 || 12; this.say.length = 0; this.sayT = 0; this.radio('Talon 2-2', `Missile, ${h} o'clock! Flares!`); },
   winGame() { this.ended = true; for (const s of Weapons.shots) if (s.k === 'sam') s.fooled = true, s.off = new V3(0, 300, 0); this.say = []; this.sayT = 0; this.radio('Talon Six', this.m.win); this.after(5.2, () => this.finish(true, this.m.win)); this.god = true; },
@@ -57,13 +58,13 @@ const Game = {
     this.playing = this.live = this.showHud = false; this.god = false; Snd.quiet(); Main.pip = null; const S = Player.stats, acc = S.shots ? Math.min(100, Math.round(S.hits / S.shots * 100)) : 0, hull = Math.round(Player.hp); let bonus = 0;
     if (win) { bonus = Math.round(hull * 10 + acc * 10 + Math.max(0, 420 - this.time) * 3); this.score += bonus; } let stars = 0; if (win) { stars = 1 + (hull >= 50 ? 1 : 0) + ((this.bonus ? this.bonus.got : true) && acc >= 30 ? 1 : 0); }
     const rows = [['Hull left', hull + '%'], ['Accuracy', acc + '%'], ['Time', `${Math.floor(this.time / 60)}:${String(Math.floor(this.time % 60)).padStart(2, '0')}`]]; if (win) rows.push(['Mission bonus', '+' + bonus.toLocaleString('en-US')]);
-    if (this.m.endless) this.saveHunt(); else if (win) { const d = Object.assign({}, Store.get('done', {})), o = d[this.m.id]; d[this.m.id] = { stars: Math.max(stars, o ? o.stars : 0), score: Math.max(this.score, o ? o.score : 0) }; Store.set('done', d); }
-    if (this.bonus) delete this.bonus.got; Input.clear(); UI.coach(''); UI.debrief({ win, why, stars, score: this.score, rows, kills: Object.entries(this.kills).sort((a, b) => b[1] - a[1]), endless: this.m.endless, wave: HUNT.wave });
+    const duo = Coop.run ? { name: Mate.name, score: Mate.score } : null; if (duo) { rows.push([duo.name, duo.score.toLocaleString('en-US')], ['Team score', (this.score + duo.score).toLocaleString('en-US')]); } if (this.m.endless) this.saveHunt(); Coop.end(); if (!this.m.endless && win) { const d = Object.assign({}, Store.get('done', {})), o = d[this.m.id]; d[this.m.id] = { stars: Math.max(stars, o ? o.stars : 0), score: Math.max(this.score, o ? o.score : 0) }; Store.set('done', d); }
+    if (this.bonus) delete this.bonus.got; Input.clear(); UI.coach(''); UI.debrief({ win, why, stars, score: this.score, rows, kills: Object.entries(this.kills).sort((a, b) => b[1] - a[1]), endless: this.m.endless, wave: HUNT.wave, duo });
   },
-  saveHunt() { const b = Store.get('hunt', null); if (!b || this.score > b.score) Store.set('hunt', { wave: HUNT.wave, score: this.score }); },
-  pause() { if (!this.playing) return; this.playing = false; Snd.quiet(); Input.clear(); $('pmission').textContent = this.m.name; UI.go('pause'); },
-  resume() { UI.go('play'); this.playing = true; Main.last = 0; Snd.init(); },
-  toMenu(screen = 'menu') { if (this.m && this.m.endless && !this.ended && this.score) this.saveHunt(); this.playing = this.live = this.showHud = false; if (this.bonus) delete this.bonus.got; Snd.quiet(); Main.menuScene(); UI.go(screen); },
+  saveHunt() { if (Coop.run) { const b = Store.get('huntduo', null), score = this.score + Mate.score; if (!b || score > b.score) Store.set('huntduo', { wave: HUNT.wave, score }); return; } const b = Store.get('hunt', null); if (!b || this.score > b.score) Store.set('hunt', { wave: HUNT.wave, score: this.score }); },
+  pause(remote) { if (!this.playing) return; if (Coop.on && remote !== true) Coop.send(['pause']); this.playing = false; Snd.quiet(); Input.clear(); $('pmission').textContent = Coop.on ? (remote === true ? `${Mate.name} paused the game.` : 'The game is paused for both of you.') : this.m.name; $('restart').hidden = Coop.run; UI.go('pause'); },
+  resume(remote) { if (Coop.on && remote !== true) Coop.send(['resume']); Coop.fresh = performance.now(); UI.go('play'); this.playing = true; Main.last = 0; Snd.init(); },
+  toMenu(screen = 'menu') { if (Coop.on) Coop.quit(); if (this.m && this.m.endless && !this.ended && this.score) this.saveHunt(); Coop.run = false; this.playing = this.live = this.showHud = false; if (this.bonus) delete this.bonus.got; Snd.quiet(); Main.menuScene(); UI.go(screen); },
   toggleZoom() { if (!Player.alive) return; Player.zoom = !Player.zoom; Snd.ui(Player.zoom); UI.modes(); },
   toggleFlir() { if (!Player.alive) return; UNI.uThermal.value = UNI.uThermal.value > .5 ? 0 : 1; Snd.ui(UNI.uThermal.value); UI.modes(); },
 
@@ -106,7 +107,7 @@ const Main = {
     const c = Gfx.cam; c.fov = this.fov; c.updateProjectionMatrix(); const d = port ? 40 : 25; c.position.set(x + (port ? 0 : -7) + Math.sin(t * .1) * 1.5, y + (port ? 1 : 1.4) + Math.sin(t * .13), z + d); c.rotation.set(port ? .04 : .0, port ? 0 : 0, 0); c.updateMatrixWorld(); Player.p.copy(c.position);
   },
   /* Picture-in-picture from the nose of the last guided missile. */
-  watch(m) { if (this.lowFx) return; const port = this.h > this.w, w = port ? 124 : 148, h = port ? 88 : 92; this.pip = { m, t: 9, end: 0, r: { x: this.w - w - 12, y: port ? 108 : 62, w, h }, cam: this.pip ? this.pip.cam : new THREE.PerspectiveCamera(46, w / h, 1.5, 6000), p: m.p.clone(), d: m.v.clone().normalize() }; this.pip.cam.aspect = w / h; this.pip.cam.updateProjectionMatrix(); },
+  watch(m) { if (this.lowFx) return; const port = this.h > this.w, w = port ? 124 : 148, h = port ? 88 : 92; this.pip = { m, t: 9, end: 0, r: { x: this.w - w - 12, y: port ? 108 : Coop.on ? 94 : 62, w, h }, cam: this.pip ? this.pip.cam : new THREE.PerspectiveCamera(46, w / h, 1.5, 6000), p: m.p.clone(), d: m.v.clone().normalize() }; this.pip.cam.aspect = w / h; this.pip.cam.updateProjectionMatrix(); },
   drawPip(dt, r) {
     const P = this.pip; if (!P) return; if (Weapons.shots.includes(P.m)) { P.p.copy(P.m.p); P.d.copy(P.m.v).normalize(); } else { P.end += dt; if (P.end > .9) { this.pip = null; return; } }
     const c = P.cam, b = P.end ? 16 : 1; c.position.copy(P.p).addScaledVector(P.d, -b); if (P.end) c.position.y = Math.max(c.position.y + 6, World.h(c.position.x, c.position.z) + 5); c.lookAt(P.p.x + P.d.x * 40, P.p.y + P.d.y * 40, P.p.z + P.d.z * 40); c.updateMatrixWorld(); const y = this.h - P.r.y - P.r.h, th = UNI.uThermal.value; UNI.uThermal.value = 1; r.setScissorTest(true); r.setScissor(P.r.x, y, P.r.w, P.r.h); r.setViewport(P.r.x, y, P.r.w, P.r.h); r.clear(); r.render(Gfx.scene, c); r.setScissorTest(false); r.setViewport(0, 0, this.w, this.h); UNI.uThermal.value = th;
@@ -117,7 +118,7 @@ const Main = {
   },
   step(dt) {
     UNI.uTime.value += dt; const I = Input.poll(dt);
-    if (Game.playing) { Player.inbound = 1e9; Player.update(dt, I); Weapons.update(dt, I.fire); Units.update(dt); if (Game.playing) Game.update(dt, I); Snd.tone('missile', Player.inbound < 1e8 && Player.alive, .035); Snd.tone('radar', Player.lockWarn > 0 && Player.inbound > 1e8 && Player.alive, .02); if (World.env.dust) this.dust(dt); } else if (!Game.m || UI.now !== 'pause') { if (this.hero.group.visible) this.menuFrame(dt); }
+    if (Game.playing) { Player.inbound = 1e9; Player.update(dt, I); Weapons.update(dt, I.fire); Units.update(dt); if (Game.playing) Game.update(dt, I); if (Game.playing && Coop.on) Coop.update(dt); Snd.tone('missile', Player.inbound < 1e8 && Player.alive, .035); Snd.tone('radar', Player.lockWarn > 0 && Player.inbound > 1e8 && Player.alive, .02); if (World.env.dust) this.dust(dt); } else if (!Game.m || UI.now !== 'pause') { if (this.hero.group.visible) this.menuFrame(dt); }
     FX.update(dt, Gfx.cam); Snd.update(dt, Game.playing); UI.tick(dt);
   },
   dust(dt) { const P = Player.p, s = World.env.sand, f = Player.look; if (Math.random() < dt * 26) FX.part(P.x + f.x * rand(20, 70) + rand(-40, 40), P.y + rand(-14, 18), P.z + f.z * rand(20, 70) + rand(-40, 40), rand(20, 34), rand(-2, 2), rand(8, 14), { life: 1.8, s0: 7, s1: 16, c0: s, c1: s, a: .13, tile: 6, heat: .2 }); },

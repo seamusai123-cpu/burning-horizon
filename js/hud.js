@@ -1,7 +1,7 @@
 'use strict';
 /* Helmet-sight symbology, radar, target brackets and warnings, drawn on one 2D canvas. */
 const HUD = {
-  G: '#9dff86', R: '#ff6a4d', A: '#ffc25c', B: '#7cc7ff', notes: [], hitT: 0, killT: 0, arcs: [], pops: [], v: null,
+  G: '#9dff86', R: '#ff6a4d', A: '#ffc25c', B: '#7cc7ff', M: '#c9eaff', notes: [], hitT: 0, killT: 0, arcs: [], pops: [], v: null,
   init() { this.c = $('hud'); this.x = this.c.getContext('2d'); this.v = new V3(); },
   resize(w, h) { this.W = w; this.H = h; const d = View.dpr; this.c.width = w * d; this.c.height = h * d; this.d = d; this.port = h > w; this.cx = w / 2; this.cy = h / 2 - Main.offY; },
   reset() { this.notes = []; this.arcs = []; this.pops = []; this.hitT = this.killT = 0; },
@@ -32,8 +32,8 @@ const HUD = {
       if (u.launchIn !== undefined && !u.gone && free(q.x, q.y + s + 14, 22)) { const s_ = Math.max(0, Math.ceil(u.launchIn)); this.text(`${Math.floor(s_ / 60)}:${String(s_ % 60).padStart(2, '0')}`, q.x, q.y + s + 14, s_ < 30 && blink ? '#fff' : R, 14, 'center', 700); }
       x.globalAlpha = 1;
     }
-    this.pointers(blink);
-    this.reticle(id, col, blink, t);
+    this.pointers(blink); if (Coop.on) this.mate();
+    if (Player.alive || !Coop.on) this.reticle(id, col, blink, t);
     this.flight(col); this.radar(blink); this.status(blink, col);
     /* score pops */
     this.pops = this.pops.filter(p => { p.a -= dt; p.p.y += dt * 9; const q = this.proj(p.p); if (q.on) { x.globalAlpha = clamp(p.a, 0, 1); this.text(p.t, q.x, q.y - 26, '#fff', 14, 'center', 700); x.globalAlpha = 1; } return p.a > 0; });
@@ -46,6 +46,14 @@ const HUD = {
     if (P.inbound < 1e8) { if (blink) this.text('MISSILE', cx, wy, R, 20, 'center', 700); this.text(`${Math.round(P.inbound)} m  drop flares`, cx, wy + 19, '#fff', 12); const an = wrapPi(Math.atan2(P.inDir.x - P.p.x, P.inDir.z - P.p.z) - P.yaw), r = Math.min(W, H) * .24, k = -Math.PI / 2 - an; this.line(R, 3, c => { const X = cx + Math.cos(k) * r, Y = cy + Math.sin(k) * r; c.moveTo(X + Math.cos(k + 2.5) * 13, Y + Math.sin(k + 2.5) * 13); c.lineTo(X, Y); c.lineTo(X + Math.cos(k - 2.5) * 13, Y + Math.sin(k - 2.5) * 13); }); }
     else if (P.lockWarn > 0) this.text('Radar lock', cx, wy, blink ? A : R, 16, 'center', 700); else if (P.bounds > 0) this.text('Leaving the battle area', cx, wy, A, 15, 'center', 700);
     if (Main.pip) { const p = Main.pip.r; this.line(col, 1.5, c => c.rect(p.x, p.y, p.w, p.h)); this.text('Missile cam', p.x + 6, p.y + 10, col, 11, 'left'); this.line(col, 1, c => { const a = p.x + p.w / 2, b = p.y + p.h / 2; c.moveTo(a - 9, b); c.lineTo(a - 3, b); c.moveTo(a + 3, b); c.lineTo(a + 9, b); c.moveTo(a, b - 9); c.lineTo(a, b - 3); c.moveTo(a, b + 3); c.lineTo(a, b + 9); }); }
+  },
+
+  /* The other player: a name over their Apache, their hull and score under yours. */
+  mate() {
+    const M = Mate, W = this.W, q = this.proj(this.mp = (this.mp || new V3()).set(M.p.x, M.p.y + 7, M.p.z)), d = M.p.distanceTo(Player.p);
+    if (M.alive && q.on && !(this.port && q.y > this.H - 262)) { this.line(this.M, 1.8, k => { k.moveTo(q.x - 6, q.y - 7); k.lineTo(q.x, q.y); k.lineTo(q.x + 6, q.y - 7); }); this.text(`${M.name}  ${Math.round(d)} m`, q.x, q.y - 17, this.M, 12); }
+    const X = W - 66, y = this.port ? 82 : 66; this.text(M.name, X, y, this.M, 11, 'right'); this.text(M.alive ? `${M.hp}%  ${M.score}` : 'Down', X, y + 15, M.alive && M.hp > 30 ? this.M : this.R, 12, 'right', 700);
+    if (!Player.alive && !Coop.over) { this.text('You are down', this.cx, this.cy + 4, '#fff', 20, 'center', 700); this.text(M.alive ? `Back in the air in ${Math.max(0, Math.ceil(Coop.downT))}` : '', this.cx, this.cy + 28, '#fff', 14); }
   },
 
   scope(col) {
@@ -83,6 +91,7 @@ const HUD = {
     for (const u of Units.all) { if (!u.alive || u.hp > 9000) continue; const m = Game.isTarget(u); if (u.side) dot(at(u.p.x, u.p.z), this.B, 1.4); else if (!m) dot(at(u.p.x, u.p.z), this.R, u.d.foot ? .8 : 1.5); }
     for (const u of Units.all) if (u.alive && Game.isTarget(u)) { const q = at(u.p.x, u.p.z, true); x.fillStyle = this.A; x.beginPath(); x.moveTo(q[0], q[1] - 3.6); x.lineTo(q[0] + 3.6, q[1]); x.lineTo(q[0], q[1] + 3.6); x.lineTo(q[0] - 3.6, q[1]); x.fill(); }
     if (Game.farp) { const q = at(Game.farp.p.x, Game.farp.p.z, true); x.strokeStyle = this.B; x.lineWidth = 1.6; x.strokeRect(q[0] - 3, q[1] - 3, 6, 6); }
+    if (Coop.on && Mate.alive) dot(at(Mate.p.x, Mate.p.z, true), this.M, 2.6);
     for (const m of Weapons.shots) if (m.k === 'sam' && blink) dot(at(m.p.x, m.p.z, true), '#fff', 2); x.fillStyle = this.G; x.beginPath(); x.moveTo(X, Y - 5); x.lineTo(X + 3.5, Y + 4); x.lineTo(X - 3.5, Y + 4); x.fill();
   },
   status(blink, col) {

@@ -133,14 +133,19 @@ const MISSIONS = [
 const HUNT = {
   id: 'hunt', name: 'Free hunt', date: 'Any day, any weather', endless: true, seed: 5, amp: .9, mesa: .7, brief: 'No plan, no relief. Each wave is bigger than the last.', start: [0, 260, N_], farp: [0, 60], pads: [[0, 60, 80]], roads: [[[-2300, 500], [-900, 300], [300, 420], [1200, 100], [2300, 300]]],
   cost: [['inf', 1, 1], ['guntruck', 2, 1], ['truck', 1, 1], ['fuel', 1, 1], ['aagun', 3, 1], ['bmp', 3, 2], ['tank', 4, 3], ['zsu', 5, 3], ['sam', 6, 5], ['hind', 7, 4]],
-  steps: [{ obj: [{ tag: 'wave', n: 1, text: 'Destroy the wave' }], start() { HUNT.wave = 0; HUNT.next(); } }],
+  steps: [{ obj: [{ tag: 'wave', n: 1, text: 'Destroy the wave' }], start() { HUNT.wave = 0; if (!Coop.guest) HUNT.next(); } }],
+  /* Picks the weather and the ground. In a two-player hunt the host does this and tells the guest. */
+  roll() { this.env = !this.pick || this.pick === 'any' ? pick(['day', 'dusk', 'dawn', 'night', 'storm', 'oil']) : this.pick; this.seed = randi(1, 9999); this.oil = this.env === 'oil' ? Array.from({ length: 7 }, () => { const a = rand(TAU), r = rand(500, 1500); return [Math.round(Math.sin(a) * r), Math.round(Math.cos(a) * r)]; }) : null; },
   next() {
-    const w = ++this.wave; let b = 5 + w * 3.6, n = 0, hinds = 0; const can = this.cost.filter(c => c[2] <= w), a0 = rand(TAU);
-    while (b > 0 && n < 26) {
+    const w = ++this.wave, cap = Coop.on ? 32 : 26; let b = (5 + w * 3.6) * (Coop.on ? 1.5 : 1), n = 0, hinds = 0; const can = this.cost.filter(c => c[2] <= w), a0 = rand(TAU);
+    while (b > 0 && n < cap) {
       const c = pick(can); if (c[0] === 'hind' && hinds >= 1 + (w >> 2)) continue; b -= c[1]; const a = a0 + rand(-1.1, 1.1) + (n % 3) * (w > 3 ? 2.1 : .7), r = rand(750, 1250), x = Math.sin(a) * r, z = Math.cos(a) * r;
       if (c[0] === 'inf') { S_.squad(x, z, 5, { r: 11, tubes: w > 2 ? [pick(['rpg', 'manpad'])] : [], u: { obj: 'wave' } }); n += 5; } else if (c[0] === 'hind') { hinds++; n++; S_.spawn('hind', x * 1.3, z * 1.3, { obj: 'wave', home: [0, 0] }); } else { n++; const t = rand(200, 480); S_.spawn(c[0], x, z, { obj: 'wave', yaw: Math.atan2(-x, -z), path: DEF[c[0]].speed ? [[Math.sin(a) * t, Math.cos(a) * t]] : null }); }
     }
-    Game.tags.wave = 0; const o = Game.step.obj[0]; o.n = n; o.text = 'Wave ' + w; Game.radio('Sandman', w === 1 ? 'Contacts on the scope. Weapons free, Talon.' : pick(['More of them. Wave ' + w + '.', 'New contacts, wave ' + w + '.', 'They keep coming, Talon. Wave ' + w + '.'])); if (w % 3 === 0) { Weapons.ammo.hog = Math.min(2, Weapons.ammo.hog + 1); UI.ammo(); Game.radio('Hog 1-1', 'Hog flight is back on station with full guns.', 3); } UI.objectives();
+    if (Coop.host) Coop.send(['wave', w, n]); this.announce(w, n);
+  },
+  announce(w, n) {
+    this.wave = w; Game.tags.wave = 0; const o = Game.step.obj[0]; o.n = n; o.text = 'Wave ' + w; Game.radio('Sandman', w === 1 ? 'Contacts on the scope. Weapons free, Talon.' : pick(['More of them. Wave ' + w + '.', 'New contacts, wave ' + w + '.', 'They keep coming, Talon. Wave ' + w + '.'])); if (w % 3 === 0) { Weapons.ammo.hog = Math.min(2, Weapons.ammo.hog + 1); UI.ammo(); Game.radio('Hog 1-1', 'Hog flight is back on station with full guns.', 3); } UI.objectives();
   }
 };
 const MENU_MAP = { env: 'dusk', seed: 61, amp: .55, mesa: .4, pads: [], roads: [[[-200, 2500], [40, 0], [100, -2500]]], oil: [[-330, -620], [260, -760], [-90, -1150], [620, -1300], [-760, -1250], [120, -1900]] };

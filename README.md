@@ -10,7 +10,7 @@ A first-person Apache game set in Desert Storm, 1991. Runs in a phone browser an
 
 ## Changing the game
 
-Plain HTML and JavaScript, no build step. After editing any file, run `python3 tools/build-sw.py` so phones pick up the new version. They download it the next time the game is opened online and switch to it the time after that.
+Plain HTML and JavaScript, no build step. Two-player code: `js/net.js` connects the phones, `js/duo.js` is the lobby, `js/coop.js` keeps the battle in step (the host's phone runs the enemies). After editing any file, run `python3 tools/build-sw.py` so phones pick up the new version. They download it the next time the game is opened online and switch to it the time after that.
 
 ## Credits
 

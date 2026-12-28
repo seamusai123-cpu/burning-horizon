@@ -40,7 +40,7 @@ const MULT = {
 };
 
 const Units = {
-  all: [], dmgN: 0, tv: new V3(), tn: new V3(), tm: new THREE.Matrix4(), tq: new THREE.Quaternion(), X: new V3(), Z: new V3(),
+  all: [], dmgN: 0, mute: false, tv: new V3(), tn: new V3(), tm: new THREE.Matrix4(), tq: new THREE.Quaternion(), X: new V3(), Z: new V3(),
   clear() { for (const u of this.all) this.dispose(u); this.all = []; },
   dispose(u) { Gfx.scene.remove(u.m.group); u.m.mat.dispose(); if (u.m.shadowMat) u.m.shadowMat.dispose(); },
   /* o: yaw, obj (objective tag), path [[x,z]..], hold, group, alt, delay */
@@ -49,7 +49,7 @@ const Units = {
     const u = Object.assign({ type, d, m, hp: d.hp, side: d.friend ? 1 : 0, alive: true, p: new V3(x, World.h(x, z), z), v: new V3(), yaw: o.yaw === undefined ? rand(TAU) : o.yaw, cool: rand(1, 3), burst: 0, seen: 0, los: false, losT: rand(.4), tyaw: 0, gp: 0, dead: 0, wp: 0, lockT: 0, reT: rand(3, 6), bob: rand(9) }, o);
     if (d.air) { u.alt = o.alt || rand(38, 60); u.p.y += u.alt; u.orb = rand(TAU); u.orbS = pick([-1, 1]); }
     if (d.scale && d.arm === 'struct') World.solids.push(u.solid = { x, z, w: 7, d: 6.5, y: u.p.y + 5, unit: u });
-    u.c = new V3(); m.group.position.copy(u.p); this.seat(u, 1); Gfx.scene.add(m.group); this.all.push(u); return u;
+    u.c = new V3(); m.group.position.copy(u.p); this.seat(u, 1); Gfx.scene.add(m.group); this.all.push(u); if (Coop.host && !d.friend) Coop.spawned(u); return u;
   },
   squad(x, z, n, o = {}) { const g = { x, z, alarm: 0 }, out = []; for (let i = 0; i < n; i++) { const t = o.tubes && i < o.tubes.length ? o.tubes[i] : 'inf', a = rand(TAU), r = rand(2, o.r || 12); out.push(this.spawn(t, x + Math.sin(a) * r, z + Math.cos(a) * r, Object.assign({ squad: g }, o.u))); } return out; },
   convoy(path, types, gap = 24, o = {}) {
@@ -66,14 +66,15 @@ const Units = {
   enemies() { return this.all.filter(u => u.alive && !u.side); },
 
   hit(u, dmg, kind, by = 'player') {
-    if (!u.alive) return 0; if (u.d.friend && u.hp > 9000) return 0;
+    if (!u.alive || this.mute) return 0; if (u.d.friend && u.hp > 9000) return 0;
+    if (Coop.guest && u.id) { if (by === 'player') { u.m.mat.uniforms.uHit.value = 1; this.dmgN++; HUD.hit(false); Coop.send(['h', u.id, +dmg.toFixed(1), kind]); } return MULT[kind] ? MULT[kind][u.d.arm] : 1; }
     if (u.side && by === 'player') { Game.friendlyFire(); dmg *= .35; }
     const m = (MULT[kind] || MULT.blast)[u.d.arm]; u.hp -= dmg * m; u.m.mat.uniforms.uHit.value = 1; u.alarmed = true; if (u.squad) u.squad.alarm = 6;
     if (by === 'player' && !u.side) { this.dmgN++; HUD.hit(u.hp <= 0); }
     if (u.hp <= 0) this.kill(u, by, kind); return m;
   },
   kill(u, by, kind) {
-    u.alive = false; u.dead = .001; const c = this.centre(u); if (u.solid) World.solids = World.solids.filter(s => s !== u.solid);
+    if (Coop.host && u.id) Coop.send(['k', u.id, by, kind]); u.alive = false; u.dead = .001; const c = this.centre(u); if (u.solid) World.solids = World.solids.filter(s => s !== u.solid);
     if (u.d.foot) { u.fall = rand(-1, 1); for (let i = 0; i < 3; i++) FX.dustKick(c.x, c.z, .6); }
     else {
       const s = u.d.boom || 2; FX.boom(c.x, c.y, c.z, s); u.m.mat.uniforms.uBurn.value = u.d.air ? .6 : 1; u.m.mat.uniforms.uHot.value = 1.6;
@@ -81,7 +82,7 @@ const Units = {
       if (u.d.toss && Math.random() < .65 && u.m.parts.turret) { const t = u.m.parts.turret; t.updateWorldMatrix(true, false); const p = new V3().setFromMatrixPosition(t.matrixWorld), q = new THREE.Quaternion().setFromRotationMatrix(t.matrixWorld); u.m.group.remove(t); u.m.parts.turret = null; t.position.copy(p); t.quaternion.copy(q); Gfx.scene.add(t); t.children.slice().forEach(ch => ch.material === u.m.shadowMat && t.remove(ch)); FX.toss.push({ m: t, vx: rand(-7, 7), vy: rand(16, 25), vz: rand(-7, 7), w: rand(2, 6) }); }
       else if (u.m.parts.turret) u.m.parts.turret.rotation.set(rand(.1), u.m.parts.turret.rotation.y + rand(-.4, .4), rand(-.12, .12));
       if (u.d.cook) for (let i = 0; i < 9; i++) Game.after(.4 + i * .42 + rand(.3), () => FX.boom(u.p.x + rand(-13, 13), u.p.y + rand(1, 8), u.p.z + rand(-13, 13), rand(.7, 1.6)));
-      if (u.d.chain) for (const o of this.all) if (o !== u && o.alive && !(o.side && o.hp > 9000)) { const dd = o.p.distanceTo(u.p); if (dd < u.d.chain) Game.after(.12 + dd * .006, () => o.alive && this.hit(o, 220 * (1 - dd / u.d.chain), 'blast', by)); }
+      if (u.d.chain && !Coop.guest) for (const o of this.all) if (o !== u && o.alive && !(o.side && o.hp > 9000)) { const dd = o.p.distanceTo(u.p); if (dd < u.d.chain) Game.after(.12 + dd * .006, () => o.alive && this.hit(o, 220 * (1 - dd / u.d.chain), 'blast', by)); }
       if (u.d.air) { u.v.y = 2; u.spin = rand(2, 4) * pick([-1, 1]); }
     }
     Game.killed(u, by, kind);
@@ -101,11 +102,14 @@ const Units = {
         else if (u.d.air && !u.down) { u.v.y -= 12 * dt; u.p.addScaledVector(u.v, dt); g.position.copy(u.p); g.rotation.y += u.spin * dt; g.rotation.z += dt * .5; if (Math.random() < dt * 40) FX.part(u.p.x, u.p.y, u.p.z, 0, 2, 0, { life: 1.8, s0: 2, s1: 8, c0: [1, .5, .2], c1: [.12, .1, .1], a: .8, add: .5, add1: 0, tile: 0, heat: .8 }); if (u.p.y < World.h(u.p.x, u.p.z) + 2) { u.down = true; FX.boom(u.p.x, u.p.y, u.p.z, 3.4); FX.plume(u.p.x, World.h(u.p.x, u.p.z) + 1, u.p.z, { n: 10, h: 80, s: 14, fire: 6, fh: 10, fs: 4, dur: 75, w: 2.2 }); U.uBurn.value = 1; } }
         continue;
       }
-      if (u.d.air) this.fly(u, dt, t); else this.drive(u, dt, t);
+      const pup = Coop.guest && u.id; if (pup) Coop.puppet(u, dt); else if (u.d.air) this.fly(u, dt, t); else this.drive(u, dt, t);
       if (u.d.dish || u.type === 'radar') u.m.parts.turret.rotation.y += dt * 1.1;
       u.losT -= dt; if (u.losT < 0) { u.losT = .35; u.los = !u.side && pd < 1900 && World.los({ x: u.p.x, y: this.centre(u).y + 1.5, z: u.p.z }, Player.p); }
-      u.seen = u.los ? Math.min(6, u.seen + dt) : Math.max(0, u.seen - dt * 1.5);
-      if (!u.side && Player.alive && Game.live && !Player.safe) this.fight(u, dt, pd);
+      if (pup) continue;
+      /* T is who this enemy is fighting: always the player, unless two are flying. */
+      const T = Coop.on && !u.side ? Coop.target(u, dt) : Player, los = T === Player ? u.los : u.tlos;
+      u.seen = los ? Math.min(6, u.seen + dt) : Math.max(0, u.seen - dt * 1.5);
+      if (!u.side && T.alive && Game.live && !T.safe) this.fight(u, dt, T === Player ? pd : u.p.distanceTo(T.p), T, los);
       this.duel(u, dt);
     }
   },
@@ -122,19 +126,26 @@ const Units = {
     }
     if (u.delay > 0) u.delay -= dt; u.sp = damp(u.sp || 0, sp, 2, dt);
     if (u.sp > .2) {
-      u.p.x += Math.sin(u.yaw) * u.sp * dt; u.p.z += Math.cos(u.yaw) * u.sp * dt; u.v.set(Math.sin(u.yaw) * u.sp, 0, Math.cos(u.yaw) * u.sp); this.seat(u, 1 - Math.exp(-6 * dt));
-      if (d.foot) { u.bob += dt * 13; u.m.group.position.y += Math.abs(Math.sin(u.bob)) * .28; u.m.group.rotation.x = .16; }
-      else { u.dust = (u.dust || 0) - dt; if (u.dust < 0 && u.pd < 1500) { u.dust = Main.lowFx ? .4 : .2; const s = World.env.sand; FX.part(u.p.x - Math.sin(u.yaw) * 5, u.p.y + .8, u.p.z - Math.cos(u.yaw) * 5, 0, rand(1, 2.4), 0, { life: 2.6, s0: 1.8, s1: 8, c0: s, c1: s, a: .34, tile: 6, drag: .6, wind: .25, heat: .3 }); } }
+      u.p.x += Math.sin(u.yaw) * u.sp * dt; u.p.z += Math.cos(u.yaw) * u.sp * dt; u.v.set(Math.sin(u.yaw) * u.sp, 0, Math.cos(u.yaw) * u.sp); this.seat(u, 1 - Math.exp(-6 * dt)); this.wheels(u, dt);
     } else u.v.set(0, 0, 0);
   },
+  /* Running legs or a dust trail for anything moving on the ground. */
+  wheels(u, dt) {
+      if (u.d.foot) { u.bob += dt * 13; u.m.group.position.y += Math.abs(Math.sin(u.bob)) * .28; u.m.group.rotation.x = .16; }
+      else { u.dust = (u.dust || 0) - dt; if (u.dust < 0 && u.pd < 1500) { u.dust = Main.lowFx ? .4 : .2; const s = World.env.sand; FX.part(u.p.x - Math.sin(u.yaw) * 5, u.p.y + .8, u.p.z - Math.cos(u.yaw) * 5, 0, rand(1, 2.4), 0, { life: 2.6, s0: 1.8, s1: 8, c0: s, c1: s, a: .34, tile: 6, drag: .6, wind: .25, heat: .3 }); } }
+  },
   fly(u, dt, t) {
-    const g = u.m.group, P = Player.p, wing = u.d.wing; u.orb += dt * (wing ? .1 : .14) * u.orbS;
+    const P = (u.tg || Player).p, wing = u.d.wing; u.orb += dt * (wing ? .1 : .14) * u.orbS;
     let tx, tz; if (wing) { tx = P.x - Math.sin(Player.byaw) * 10 + Math.cos(Player.byaw + .5) * 130; tz = P.z - Math.cos(Player.byaw) * 10 - Math.sin(Player.byaw + .5) * 130; } else { const R = 330 + 130 * Math.sin(t * .13 + u.bob); tx = P.x + Math.sin(u.orb) * R; tz = P.z + Math.cos(u.orb) * R; if (u.home && hyp(P.x - u.home[0], P.z - u.home[1]) > 1300) { tx = u.home[0] + Math.sin(u.orb) * 200; tz = u.home[1] + Math.cos(u.orb) * 200; } }
     const dx = tx - u.p.x, dz = tz - u.p.z, l = hyp(dx, dz) || 1, sp = Math.min(wing ? 60 : 46, l * .35), wx = dx / l * sp, wz = dz / l * sp; u.v.x = damp(u.v.x, wx, .8, dt); u.v.z = damp(u.v.z, wz, .8, dt); u.p.x += u.v.x * dt; u.p.z += u.v.z * dt;
     u.p.y = damp(u.p.y, Math.max(World.h(u.p.x, u.p.z), World.h(u.p.x + u.v.x * 2, u.p.z + u.v.z * 2)) + u.alt + Math.sin(t * .7 + u.bob) * 3, 1.1, dt);
-    const face = wing ? (sp > 14 ? Math.atan2(u.v.x, u.v.z) : Player.byaw) : Math.atan2(P.x - u.p.x, P.z - u.p.z); u.yaw = turnTo(u.yaw, face, 1.2 * dt); const f = u.v.x * Math.sin(u.yaw) + u.v.z * Math.cos(u.yaw), r = -u.v.x * Math.cos(u.yaw) + u.v.z * Math.sin(u.yaw);
-    g.position.copy(u.p); g.rotation.order = 'YXZ'; g.rotation.set(f * .007, u.yaw, r * .011); u.m.parts.rotor.rotation.y += dt * 31; u.m.parts.tail.rotation.x += dt * 47;
+    const face = wing ? (sp > 14 ? Math.atan2(u.v.x, u.v.z) : Player.byaw) : Math.atan2(P.x - u.p.x, P.z - u.p.z); u.yaw = turnTo(u.yaw, face, 1.2 * dt); this.pose(u, dt);
     if (wing) { u.reT -= dt; if (u.reT < 0 && Game.live) { u.reT = 11 + rand(8); const e = this.enemies().filter(e => !e.d.air && !e.d.foot && !e.obj && e.p.distanceTo(u.p) < 1200); if (e.length) { const q = pick(e); Weapons.missile(u.p.clone(), dirFrom(u.yaw, .1), q, 'hf', 'wing'); Snd.at('missile', u.p.x, u.p.y, u.p.z, .7); if (Math.random() < .4) Game.radio('Talon 2-2', pick(['Rifle!', 'Missile away.', 'Engaging, ' + q.d.name + '.'])); } } }
+  },
+  /* Banks an aircraft with its motion and spins the rotors. */
+  pose(u, dt) {
+    const g = u.m.group, f = u.v.x * Math.sin(u.yaw) + u.v.z * Math.cos(u.yaw), r = -u.v.x * Math.cos(u.yaw) + u.v.z * Math.sin(u.yaw);
+    g.position.copy(u.p); g.rotation.order = 'YXZ'; g.rotation.set(f * .007, u.yaw, r * .011); u.m.parts.rotor.rotation.y += dt * 31; u.m.parts.tail.rotation.x += dt * 47;
   },
   /* Points turret and gun at a world position; returns true when lined up. */
   aim(u, tx, ty, tz, dt, rate = 1.6) {
@@ -142,29 +153,29 @@ const Units = {
     if (M.turret && u.type !== 'radar') { u.tyaw = turnTo(u.tyaw, want, rate * dt); M.turret.rotation.y = u.tyaw; if (M.gun) M.gun.rotation.x = -(u.gp = damp(u.gp, clamp(el, -.1, 1.3), 4, dt)); return Math.abs(wrapPi(want - u.tyaw)) < .14; }
     if (u.d.foot && !u.run) u.yaw = turnTo(u.yaw, Math.atan2(dx, dz), 4 * dt); return true;
   },
-  fight(u, dt, pd) {
-    const d = u.d, P = Player.p, k = Game.diff, c = this.centre(u);
+  fight(u, dt, pd, T, los) {
+    const d = u.d, P = T.p, k = Game.diff, c = this.centre(u);
     if (d.gun) {
-      const G = d.gun, inR = u.los && pd < G.rng * (u.alarmed ? 1.15 : 1); if (G.radar && inR) Player.radarT = .3;
+      const G = d.gun, inR = los && pd < G.rng * (u.alarmed ? 1.15 : 1); if (G.radar && inR) T.radarT = .3;
       if (inR) {
         const tof = pd / G.v, aligned = this.aim(u, P.x, P.y, P.z, dt, 2); u.cool -= dt;
         if (u.cool < 0 && aligned && (u.seen > k.react || u.alarmed)) {
           if (u.burst <= 0) { u.burst = G.burst; u.err = [rand(-1, 1), rand(-1, 1), rand(-1, 1)]; }
           u.burst--; u.cool = u.burst > 0 ? 1 / G.rate : G.pause * rand(.8, 1.4) * k.pause;
           /* Bursts walk onto the target: a hovering gunship gets hit, a moving one mostly does not. */
-          const walk = u.burst / G.burst, sp = hyp(Player.v.x, Player.v.z), miss = (pd * .02 + sp * .24) * (.35 + walk) * k.miss, lead = tof * .92;
-          const x = P.x + Player.v.x * lead + u.err[0] * miss, y = P.y + Player.v.y * lead + u.err[1] * miss * .6, z = P.z + Player.v.z * lead + u.err[2] * miss;
+          const walk = u.burst / G.burst, sp = hyp(T.v.x, T.v.z), miss = (pd * .02 + sp * .24) * (.35 + walk) * k.miss, lead = tof * .92;
+          const x = P.x + T.v.x * lead + u.err[0] * miss, y = P.y + T.v.y * lead + u.err[1] * miss * .6, z = P.z + T.v.z * lead + u.err[2] * miss;
           const o = d.air ? { x: c.x + Math.sin(u.yaw) * 7, y: c.y - 1, z: c.z + Math.cos(u.yaw) * 7 } : c, dx = x - o.x, dy = y - o.y, dz = z - o.z, l = hyp(dx, dy, dz), s = G.spr;
-          Weapons.enemyShot(o, dx / l + rand(-s, s), dy / l + rand(-s, s), dz / l + rand(-s, s), G, u); Player.heat = 1;
+          Weapons.enemyShot(o, dx / l + rand(-s, s), dy / l + rand(-s, s), dz / l + rand(-s, s), G, u); T.heat = 1;
         }
       } else if (u.burst > 0) u.burst = 0;
     }
-    if (d.rpg && u.los && pd < d.rpg.rng) { this.aim(u, P.x, P.y, P.z, dt); u.reT -= dt; if (u.reT < 0 && u.seen > .8) { u.reT = d.rpg.reload * rand(.8, 1.5) * k.pause; const tof = pd / 130; Weapons.rpg(c, P.x + Player.v.x * tof * .8 + rand(-9, 9) * k.miss, P.y + rand(-7, 7), P.z + Player.v.z * tof * .8 + rand(-9, 9) * k.miss, d.rpg.dmg); Snd.at('rocket', c.x, c.y, c.z, .7); } }
+    if (d.rpg && los && pd < d.rpg.rng) { this.aim(u, P.x, P.y, P.z, dt); u.reT -= dt; if (u.reT < 0 && u.seen > .8) { u.reT = d.rpg.reload * rand(.8, 1.5) * k.pause; const tof = pd / 130; Weapons.rpg(c, P.x + T.v.x * tof * .8 + rand(-9, 9) * k.miss, P.y + rand(-7, 7), P.z + T.v.z * tof * .8 + rand(-9, 9) * k.miss, d.rpg.dmg); Snd.at('rocket', c.x, c.y, c.z, .7); } }
     if (d.sam) {
       const S = d.sam; u.reT -= dt;
-      if (u.los && pd < S.rng) { this.aim(u, P.x, P.y, P.z, dt); if (u.reT < 0) { u.lockT += dt; if (S.radar) { Player.lockWarn = .3; Player.lockDir = u.p; } if (u.lockT > S.lock * k.react * 1.4) { u.lockT = 0; u.reT = S.reload * rand(.9, 1.4) * k.pause; Weapons.sam(c, S, u); } } } else u.lockT = Math.max(0, u.lockT - dt * 2);
+      if (los && pd < S.rng) { this.aim(u, P.x, P.y, P.z, dt); if (u.reT < 0) { u.lockT += dt; if (S.radar) { T.lockWarn = .3; } if (u.lockT > S.lock * k.react * 1.4) { u.lockT = 0; u.reT = S.reload * rand(.9, 1.4) * k.pause; Weapons.sam(c, S, u, T); } } } else u.lockT = Math.max(0, u.lockT - dt * 2);
     }
-    if (d.rkt && u.los && pd < d.rkt.rng) { u.reT -= dt; if (u.reT < 0 && Math.abs(wrapPi(Math.atan2(P.x - u.p.x, P.z - u.p.z) - u.yaw)) < .2) { u.reT = d.rkt.reload * k.pause; for (let i = 0; i < 5; i++) Game.after(i * .16, () => { if (!u.alive) return; const o = this.centre(u); Weapons.rpg({ x: o.x + (i % 2 ? 4 : -4), y: o.y - 1, z: o.z }, P.x + Player.v.x * 1.4 + rand(-16, 16), P.y + rand(-10, 10), P.z + Player.v.z * 1.4 + rand(-16, 16), 9, 230); Snd.at('rocket', o.x, o.y, o.z, .6); }); } }
+    if (d.rkt && los && pd < d.rkt.rng) { u.reT -= dt; if (u.reT < 0 && Math.abs(wrapPi(Math.atan2(P.x - u.p.x, P.z - u.p.z) - u.yaw)) < .2) { u.reT = d.rkt.reload * k.pause; for (let i = 0; i < 5; i++) Game.after(i * .16, () => { if (!u.alive) return; const o = this.centre(u); Weapons.rpg({ x: o.x + (i % 2 ? 4 : -4), y: o.y - 1, z: o.z }, P.x + T.v.x * 1.4 + rand(-16, 16), P.y + rand(-10, 10), P.z + T.v.z * 1.4 + rand(-16, 16), 9, 230); Snd.at('rocket', o.x, o.y, o.z, .6); }); } }
   },
   /* Tanks trade fire with the other side so the battle runs with or without you. */
   duel(u, dt) {
